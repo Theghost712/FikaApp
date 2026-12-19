@@ -44,12 +44,33 @@ fun MapPanel(
         }
     }
 
-    // Keep the camera on the pickup, or on the destination if only that is known.
+    // Frame both ends when they are known, so a far destination is not left off screen;
+    // otherwise centre on whichever single point we have.
     LaunchedEffect(pickup, destination) {
-        val focus = pickup ?: destination ?: return@LaunchedEffect
-        viewportState.setCameraOptions {
-            center(Point.fromLngLat(focus.longitude, focus.latitude))
-            zoom(14.0)
+        if (pickup != null && destination != null) {
+            val midLat = (pickup.latitude + destination.latitude) / 2
+            val midLng = (pickup.longitude + destination.longitude) / 2
+            val spanDeg = Math.max(
+                Math.abs(pickup.latitude - destination.latitude),
+                Math.abs(pickup.longitude - destination.longitude)
+            )
+            val zoom = when {
+                spanDeg > 0.20 -> 10.0
+                spanDeg > 0.08 -> 11.5
+                spanDeg > 0.03 -> 12.5
+                spanDeg > 0.01 -> 13.5
+                else -> 14.0
+            }
+            viewportState.setCameraOptions {
+                center(Point.fromLngLat(midLng, midLat))
+                zoom(zoom)
+            }
+        } else {
+            val focus = pickup ?: destination ?: return@LaunchedEffect
+            viewportState.setCameraOptions {
+                center(Point.fromLngLat(focus.longitude, focus.latitude))
+                zoom(14.0)
+            }
         }
     }
 

@@ -17,7 +17,16 @@ import java.net.URL
 
 /** Source of ride bookings. The passenger UI depends only on this interface. */
 interface RideRepository {
-    suspend fun requestRide(pickup: GeoPoint, destination: GeoPoint, type: RideType): Ride
+    /**
+     * Books a ride. [idempotencyKey] is stable for one booking attempt, so a retried
+     * request that already reached the server returns the same ride instead of a new one.
+     */
+    suspend fun requestRide(
+        pickup: GeoPoint,
+        destination: GeoPoint,
+        type: RideType,
+        idempotencyKey: String
+    ): Ride
     suspend fun fetchRide(rideId: String): Ride
     suspend fun rate(rideId: String, stars: Int)
 }
@@ -35,7 +44,12 @@ class BackendRideRepository(context: Context) : RideRepository {
     private val appContext = context.applicationContext
     private val baseUrl = context.getString(R.string.fika_api_base_url).trimEnd('/')
 
-    override suspend fun requestRide(pickup: GeoPoint, destination: GeoPoint, type: RideType): Ride =
+    override suspend fun requestRide(
+        pickup: GeoPoint,
+        destination: GeoPoint,
+        type: RideType,
+        idempotencyKey: String
+    ): Ride =
         withContext(Dispatchers.IO) {
             val passengerId = PassengerAccountStore(appContext).load()?.id
                 ?: throw RideApiException("Please create your account first")
@@ -44,6 +58,7 @@ class BackendRideRepository(context: Context) : RideRepository {
                 .put("pickup", point(pickup))
                 .put("destination", point(destination))
                 .put("rideType", type.name)
+                .put("idempotencyKey", idempotencyKey)
             parseRide(send("POST", "$baseUrl/rides", body))
         }
 
@@ -75,9 +90,11 @@ class BackendRideRepository(context: Context) : RideRepository {
             id = json.getString("id"),
             pickup = json.getJSONObject("pickup").toGeoPoint(),
             destination = json.getJSONObject("destination").toGeoPoint(),
-            rideType = RideType.valueOf(json.getString("rideType")),
+            // fromWire tolerates values a future backend might add, so an unknown
+            // ride type or status never crashes the tracking loop.
+            rideType = RideType.fromWire(json.optString("rideType")) ?: RideType.BODA,
             estimatedFareTzs = json.getInt("fareTzs"),
-            status = RideStatus.valueOf(json.getString("status")),
+            status = RideStatus.fromWire(json.optString("status")),
             driver = driver
         )
     }

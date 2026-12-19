@@ -70,6 +70,8 @@ class PassengerViewModel(
     /** Called once when a driver accepts the ride, so the UI can open the trip screen. */
     private var pendingReady: (() -> Unit)? = null
     private var sessionToken = PlaceSearchRepository.newSessionToken()
+    /** Idempotency key for the current booking attempt; a fresh one starts each new booking. */
+    private var bookingKey = java.util.UUID.randomUUID().toString()
 
     /** Called after location permission is granted or when the user taps "Use my location". */
     fun refreshPickup() {
@@ -165,11 +167,15 @@ class PassengerViewModel(
             _state.value = current.copy(requestError = "Pickup and destination are required.")
             return
         }
-        if (current.isRequesting) return
+        // Guard against a second booking: the Finding-driver screen starts this from a
+        // LaunchedEffect that re-runs on rotation, and a retry must not create a new ride.
+        if (current.isRequesting || current.ride != null) return
         _state.value = current.copy(isRequesting = true, requestError = null, ride = null)
         viewModelScope.launch {
             try {
-                val ride = rideRepository.requestRide(pickup, destination, current.selectedType)
+                // bookingKey is stable for this booking attempt, so a network retry that
+                // actually reached the server does not create a duplicate ride.
+                val ride = rideRepository.requestRide(pickup, destination, current.selectedType, bookingKey)
                 current.destinationName?.let { name ->
                     val history = frequentStore.recordUse(name, destination)
                     _state.value = _state.value.copy(
@@ -254,10 +260,13 @@ class PassengerViewModel(
         )
     }
 
-    /** Sends the 1..5 star rating for the trip that just finished. */
+    /** Sends the 1..5 star rating for the trip that just finished. Rates a trip once. */
     fun rateTrip(stars: Int) {
         val tripId = _state.value.completedTripId ?: return
         if (!TripMath.isValidRating(stars)) return
+        // Ignore extra taps once this trip already carries a rating.
+        val alreadyRated = _state.value.history.firstOrNull { it.id == tripId }?.rating != null
+        if (alreadyRated) return
         viewModelScope.launch {
             try {
                 rideRepository.rate(tripId, stars)
@@ -276,6 +285,7 @@ class PassengerViewModel(
         searchJob?.cancel()
         trackingJob?.cancel()
         sessionToken = PlaceSearchRepository.newSessionToken()
+        bookingKey = java.util.UUID.randomUUID().toString()
         _state.value = _state.value.copy(
             destination = null,
             destinationName = null,

@@ -12,16 +12,32 @@ enum class RideType(
 ) {
     BODA("Fika Boda", baseFareTzs = 1_000, perKmTzs = 700, etaMinutes = 3),
     BAJAJ("Fika Bajaj", baseFareTzs = 1_500, perKmTzs = 900, etaMinutes = 5),
-    CAR("Fika Car", baseFareTzs = 3_000, perKmTzs = 1_400, etaMinutes = 7)
+    CAR("Fika Car", baseFareTzs = 3_000, perKmTzs = 1_400, etaMinutes = 7);
+
+    companion object {
+        /** Parses a server value, or null if this app version does not know it. */
+        fun fromWire(raw: String?): RideType? = entries.firstOrNull { it.name == raw }
+    }
 }
 
-/** Lifecycle of a booking as seen by the passenger app. */
+/**
+ * Lifecycle of a booking as seen by the passenger app.
+ *
+ * [UNKNOWN] is a forward-compatibility fallback: if the server sends a status a
+ * future backend adds, the app keeps running instead of crashing.
+ */
 enum class RideStatus {
     SEARCHING_DRIVER,
     DRIVER_ASSIGNED,
     IN_PROGRESS,
     COMPLETED,
-    CANCELLED
+    CANCELLED,
+    UNKNOWN;
+
+    companion object {
+        /** Parses a server value, falling back to [UNKNOWN] for anything unrecognised. */
+        fun fromWire(raw: String?): RideStatus = entries.firstOrNull { it.name == raw } ?: UNKNOWN
+    }
 }
 
 data class Driver(

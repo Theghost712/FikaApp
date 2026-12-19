@@ -154,6 +154,7 @@ fun HomeScreen(
                 }
             }
 
+            state.actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
             OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
@@ -236,6 +237,7 @@ fun ActiveRideScreen(
                 }
             }
 
+            state.actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Text("Signed in as $name", color = Color.Gray)
         }

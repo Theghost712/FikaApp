@@ -13,18 +13,22 @@ class RideHistoryStore(context: Context) {
 
     fun load(): List<CompletedTrip> {
         val raw = prefs.getString(KEY, null) ?: return emptyList()
-        val array = JSONArray(raw)
-        return (0 until array.length()).map { i ->
-            val o = array.getJSONObject(i)
-            CompletedTrip(
-                id = o.getString("id"),
-                destinationName = o.getString("destination"),
-                rideType = RideType.valueOf(o.getString("type")),
-                fareTzs = o.getInt("fare"),
-                driverName = o.getString("driver"),
-                completedAtMillis = o.getLong("at"),
-                rating = if (o.isNull("rating")) null else o.getInt("rating")
-            )
+        // A corrupt entry, or one whose ride type this app version no longer knows,
+        // is skipped rather than crashing the whole app at launch.
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i ->
+            runCatching {
+                val o = array.getJSONObject(i)
+                CompletedTrip(
+                    id = o.getString("id"),
+                    destinationName = o.getString("destination"),
+                    rideType = RideType.fromWire(o.getString("type")) ?: return@runCatching null,
+                    fareTzs = o.getInt("fare"),
+                    driverName = o.getString("driver"),
+                    completedAtMillis = o.getLong("at"),
+                    rating = if (o.isNull("rating")) null else o.getInt("rating")
+                )
+            }.getOrNull()
         }
     }
 

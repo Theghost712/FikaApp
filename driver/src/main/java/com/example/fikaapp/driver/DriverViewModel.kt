@@ -22,7 +22,10 @@ data class DriverUiState(
     val locationKnown: Boolean = false,
     val me: Point? = null,
     val busy: Boolean = false,
-    val error: String? = null
+    /** Connection/load status, refreshed by polling. */
+    val error: String? = null,
+    /** A failed action (accept, start, complete, go online). Kept until the next action. */
+    val actionError: String? = null
 )
 
 class DriverViewModel(application: Application) : AndroidViewModel(application) {
@@ -106,16 +109,20 @@ class DriverViewModel(application: Application) : AndroidViewModel(application) 
     private fun act(block: suspend (String) -> Unit) {
         val id = _state.value.profile?.id ?: return
         viewModelScope.launch {
-            _state.update { it.copy(busy = true, error = null) }
+            _state.update { it.copy(busy = true, actionError = null) }
             try {
                 block(id)
+                // Only refresh on success; refresh clears [error], which would otherwise
+                // wipe the message from a failed action before the driver could read it.
+                _state.update { it.copy(busy = false) }
+                refresh(id)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message ?: "Something went wrong. Try again.") }
+                _state.update {
+                    it.copy(busy = false, actionError = e.message ?: "Something went wrong. Try again.")
+                }
             }
-            _state.update { it.copy(busy = false) }
-            refresh(id)
         }
     }
 
