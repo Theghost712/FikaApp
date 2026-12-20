@@ -95,7 +95,9 @@ class DriverApi(context: Context) {
         fareTzs = o.getInt("fareTzs"),
         pickup = pointOf(o.getJSONObject("pickup")),
         destination = pointOf(o.getJSONObject("destination")),
-        rating = if (o.has("rating")) o.getInt("rating") else null
+        // has("rating") is true even for an explicit JSON null, which getInt would reject,
+        // so guard with isNull too.
+        rating = if (o.has("rating") && !o.isNull("rating")) o.getInt("rating") else null
     )
 
     private fun pointOf(o: JSONObject) = Point(o.getDouble("lat"), o.getDouble("lng"))

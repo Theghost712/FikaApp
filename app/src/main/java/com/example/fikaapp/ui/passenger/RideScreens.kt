@@ -179,6 +179,7 @@ fun ActiveTripScreen(
                                 RideStatus.IN_PROGRESS -> "On the way to your destination"
                                 RideStatus.COMPLETED -> "You have arrived"
                                 RideStatus.CANCELLED -> "Trip cancelled"
+                                RideStatus.UNKNOWN -> "Updating…"
                             },
                             style = MaterialTheme.typography.titleMedium
                         )
@@ -225,9 +226,10 @@ private fun RatingCard(onRate: (Int) -> Unit, currentRating: Int?) {
                 if (currentRating == null) "Rate your driver" else "Thanks! You rated $currentRating/5",
                 style = MaterialTheme.typography.titleMedium
             )
+            // Once a rating is recorded the stars are disabled, so a trip is rated once.
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 (1..5).forEach { stars ->
-                    TextButton(onClick = { onRate(stars) }) {
+                    TextButton(onClick = { onRate(stars) }, enabled = currentRating == null) {
                         Text(if (currentRating != null && stars <= currentRating) "★" else "☆")
                     }
                 }
